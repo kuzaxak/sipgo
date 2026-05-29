@@ -42,6 +42,7 @@ const (
 	StatusRequestedRangeNotSatisfiable = 416
 	StatusBadExtension                 = 420
 	StatusExtensionRequired            = 421
+	StatusSessionIntervalTooSmall      = 422
 	StatusIntervalToBrief              = 423
 	StatusTemporarilyUnavailable       = 480
 	StatusCallTransactionDoesNotExists = 481
