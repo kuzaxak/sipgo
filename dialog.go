@@ -164,3 +164,84 @@ func (d *Dialog) ReadRequest(req *sip.Request, tx sip.ServerTransaction) error {
 
 	return nil
 }
+
+func applyDialogRouteSet(req *sip.Request, recordRoutes []sip.Header, remoteTarget sip.Uri, reverse bool) {
+	if len(recordRoutes) == 0 || len(req.GetHeaders("Route")) > 0 {
+		return
+	}
+
+	routes := make([]*sip.RouteHeader, 0, len(recordRoutes)+1)
+	if reverse {
+		for i := len(recordRoutes) - 1; i >= 0; i-- {
+			route, ok := dialogRouteHeader(recordRoutes[i])
+			if !ok {
+				appendDialogRouteValues(req, recordRoutes, reverse)
+				return
+			}
+			routes = append(routes, route)
+		}
+	} else {
+		for _, recordRoute := range recordRoutes {
+			route, ok := dialogRouteHeader(recordRoute)
+			if !ok {
+				appendDialogRouteValues(req, recordRoutes, reverse)
+				return
+			}
+			routes = append(routes, route)
+		}
+	}
+	if len(routes) == 0 {
+		return
+	}
+
+	first := routes[0]
+	if first.Address.UriParams.Has("lr") {
+		for _, route := range routes {
+			req.AppendHeader(route.Clone())
+		}
+		return
+	}
+
+	req.Recipient = *first.Address.Clone()
+	req.SetDestination(dialogRouteDestination(req.Recipient, req.Transport()))
+	for _, route := range routes[1:] {
+		req.AppendHeader(route.Clone())
+	}
+	if remoteTarget.Host != "" {
+		req.AppendHeader(&sip.RouteHeader{Address: *remoteTarget.Clone()})
+	}
+}
+
+func appendDialogRouteValues(req *sip.Request, recordRoutes []sip.Header, reverse bool) {
+	if reverse {
+		for i := len(recordRoutes) - 1; i >= 0; i-- {
+			req.AppendHeader(sip.NewHeader("Route", recordRoutes[i].Value()))
+		}
+		return
+	}
+	for _, recordRoute := range recordRoutes {
+		req.AppendHeader(sip.NewHeader("Route", recordRoute.Value()))
+	}
+}
+
+func dialogRouteHeader(header sip.Header) (*sip.RouteHeader, bool) {
+	switch h := header.(type) {
+	case *sip.RouteHeader:
+		return h.Clone(), true
+	case *sip.RecordRouteHeader:
+		return &sip.RouteHeader{Address: *h.Address.Clone()}, true
+	}
+
+	var route sip.RouteHeader
+	if _, err := sip.ParseAddressValue(header.Value(), &route.Address, nil); err != nil {
+		return nil, false
+	}
+	return &route, true
+}
+
+func dialogRouteDestination(uri sip.Uri, transport string) string {
+	if uri.Port > 0 {
+		return uri.HostPort()
+	}
+	return fmt.Sprintf("%s:%d", uri.Host, sip.DefaultPort(transport))
+}

@@ -142,33 +142,13 @@ func (s *DialogServerSession) buildReq(req *sip.Request) {
 
 	// https://datatracker.ietf.org/doc/html/rfc3261#section-16.12.1.2
 	rrs := s.InviteRequest.GetHeaders("Record-Route")
-	for i := range rrs {
-		recordRoute := rrs[i]
-		req.AppendHeader(sip.NewHeader("Route", recordRoute.Value()))
+	if len(rrs) > 0 {
+		remoteTarget := req.Recipient
+		if contact := s.InviteRequest.Contact(); contact != nil {
+			remoteTarget = contact.Address
+		}
+		applyDialogRouteSet(req, rrs, remoteTarget, false)
 	}
-
-	// Check Route Header
-	// Should be handled by transport layer but here we are making this explicit
-	if rr := req.Route(); rr != nil {
-		req.SetDestination(rr.Address.HostPort())
-	}
-	// TODO check correct behavior strict routing vs loose routing
-	// recordRoute := req.RecordRoute()
-	// if recordRoute != nil {
-	// 	if recordRoute.Address.UriParams.Has("lr") {
-	// 		bye.AppendHeader(&sip.RouteHeader{Address: recordRoute.Address})
-	// 	} else {
-	// 		/* TODO
-	// 		   If the route set is not empty, and its first URI does not contain the
-	// 		   lr parameter, the UAC MUST place the first URI from the route set
-	// 		   into the Request-URI, stripping any parameters that are not allowed
-	// 		   in a Request-URI.  The UAC MUST add a Route header field containing
-	// 		   the remainder of the route set values in order, including all
-	// 		   parameters.  The UAC MUST then place the remote target URI into the
-	// 		   Route header field as the last value.
-	// 		*/
-	// 	}
-	// }
 
 	s.lastCSeqNo.Store(cseq.SeqNo)
 

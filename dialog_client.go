@@ -137,21 +137,13 @@ func (s *DialogClientSession) buildReq(req *sip.Request) {
 	// Check record route header
 	if s.InviteResponse != nil {
 		hdrs := s.InviteResponse.GetHeaders("record-route")
-		// More on
-		// https://datatracker.ietf.org/doc/html/rfc3261#section-16.12.1.1
-		if len(hdrs) > 0 && len(req.GetHeaders("Route")) == 0 {
-			for i := len(hdrs) - 1; i >= 0; i-- {
-				// We need to put record-route as recipient in case of strict routing
-				recordRoute := hdrs[i]
-				req.AppendHeader(sip.NewHeader("Route", recordRoute.Value()))
+		if len(hdrs) > 0 {
+			remoteTarget := req.Recipient
+			if contact := s.InviteResponse.Contact(); contact != nil {
+				remoteTarget = contact.Address
 			}
-
-			// Now check top most route header with lazy header parsing
-			rh := req.Route()
-			if !rh.Address.UriParams.Has("lr") {
-				// this is strict routing
-				req.Recipient = rh.Address
-			}
+			// https://datatracker.ietf.org/doc/html/rfc3261#section-16.12.1.1
+			applyDialogRouteSet(req, hdrs, remoteTarget, true)
 		} else if s.UA.RewriteContact {
 			req.SetDestination(s.InviteResponse.Source())
 		}
